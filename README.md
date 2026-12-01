@@ -28,6 +28,26 @@
 
 每次投递前都重读 `target.json`，换会话改这一个文件就行。
 
+## 装一遍的完整清单
+
+别人第一次装，卡的就这三处，按顺序做完：
+
+1. **装插件**：Plugin Manager → 添加插件 → `github:asIrPt/mc-bot#main`。
+2. **建目录**：`~/.dsh-qqbot/workspace/mc/`（Windows 是 `%USERPROFILE%\.dsh-qqbot\workspace\mc\`）。没装别的插件时这个目录不存在，要自己建，里面放两张空文件 `xym_chat.log`、`xym_inbox.txt`。
+3. **填会话 id**：复制 `target.json.example` 为 `target.json`，把 `sessionId` 换成你自己的——在 DSH 网页地址栏里那段 `session-...`。不填这一步，插件能装能跑，但回答永远送不回去，只会在日志里留一条 warn。
+4. **跑 bot**：新建一个空目录，`npm i mineflayer`，把 `bot/bridge-bot.mjs` 拷进去，设环境变量后 `node bridge-bot.mjs`。
+5. **起服务端**，进游戏说话。
+
+改过 `index.js` 之后要重新装一次才会加载新代码，跟本地目录安装一样。
+
+### target.json.example
+
+```json
+{ "sessionId": "session-替换成你自己的" }
+```
+
+目标会话按这个顺序取：`target.json` → 配置里的 `targetSessionId`。每次投递前都重读，所以换会话只要改这个文件。
+
 ## 两种模式
 
 | 模式 | 听什么 | 怎么回 |

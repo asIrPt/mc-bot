@@ -21,6 +21,7 @@
     "docs",
     "bot",
     "icon.svg",
+    "target.json.example",
     "README.md",
     "LICENSE"
   ]
