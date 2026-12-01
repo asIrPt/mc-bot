@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "MC 聊天桥",
+    "description": "把 Minecraft 里听到的聊天转发进正在运行的 DSH 会话，人在游戏里发一句话，会话这边就能收到。",
+    "detail": "docs/DETAIL.md"
+  }
+}

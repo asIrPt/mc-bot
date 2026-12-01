@@ -1,0 +1,26 @@
+{
+  "name": "@local/mc-chat-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Forwards Minecraft chat lines from a log file into the live DSH session.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ]
+}
