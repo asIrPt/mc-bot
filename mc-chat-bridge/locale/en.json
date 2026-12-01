@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Minecraft chat bridge",
+    "description": "Forwards lines your Minecraft character hears in chat into the running DSH session, so the agent answers in chat without leaving the game.",
+    "detail": "docs/DETAIL.md"
+  }
+}
