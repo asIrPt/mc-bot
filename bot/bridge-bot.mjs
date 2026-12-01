@@ -15,21 +15,32 @@
 // 装了插件之后，这里只需要做两件事：把听到的写进日志，把收件箱里的念出来。
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import mineflayer from 'mineflayer'
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
-const CHATLOG = path.join(HERE, 'xym_chat.log')
-const INBOX = path.join(HERE, 'xym_inbox.txt')
+const MC_DIR = path.join(os.homedir(), '.dsh-qqbot', 'workspace', 'mc')
+const CHATLOG = path.join(MC_DIR, 'xym_chat.log')
+const INBOX = path.join(MC_DIR, 'xym_inbox.txt')
+const CONFIG_FILE = path.join(MC_DIR, 'bot.config.json')
 
-const HOST = process.env.MC_HOST || '127.0.0.1'
-const PORT = Number(process.env.MC_PORT || 25565)
-const NAME = process.env.MC_NAME || 'BridgeBot'
-const AUTH = process.env.MC_AUTH || 'offline'
-const PASSWORD = process.env.MC_PASSWORD || ''
+// 先读 setup.mjs 生成的那份配置，环境变量可以再盖一遍
+function loadConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+const cfg = loadConfig()
+
+const HOST = process.env.MC_HOST || cfg.host || '127.0.0.1'
+const PORT = Number(process.env.MC_PORT || cfg.port || 25565)
+const NAME = process.env.MC_NAME || cfg.name || 'BridgeBot'
+const AUTH = process.env.MC_AUTH || cfg.auth || 'offline'
+const PASSWORD = process.env.MC_PASSWORD || cfg.email || ''
 const VERSION = process.env.MC_VERSION || false
-const LISTEN = process.env.MC_LISTEN || 'both'
+const LISTEN = process.env.MC_LISTEN || cfg.listen || 'both'
 
 const bot = mineflayer.createBot({
   host: HOST,
@@ -40,7 +51,7 @@ const bot = mineflayer.createBot({
   hideErrors: true,
   // 微软登录：用户名填邮箱，令牌缓存在 profiles/ 里，第二次起不用再登
   ...(AUTH === 'microsoft'
-    ? { password: PASSWORD, profilesFolder: path.join(HERE, 'profiles') }
+    ? { password: PASSWORD, profilesFolder: path.join(MC_DIR, 'profiles') }
     : {}),
 })
 

@@ -30,19 +30,20 @@
 
 ## 装一遍的完整清单
 
-别人第一次装，卡的就这三处，按顺序做完：
-
 1. **装插件**：Plugin Manager → 添加插件 → `github:asIrPt/mc-bot#main`。
-2. **建目录**：`~/.dsh-qqbot/workspace/mc/`（Windows 是 `%USERPROFILE%\.dsh-qqbot\workspace\mc\`）。没装别的插件时这个目录不存在，要自己建，里面放两张空文件 `xym_chat.log`、`xym_inbox.txt`。
-3. **填会话 id**：复制 `target.json.example` 为 `target.json`，把 `sessionId` 换成你自己的——在 DSH 网页地址栏里那段 `session-...`。不填这一步，插件能装能跑，但回答永远送不回去，只会在日志里留一条 warn。
-4. **跑 bot**：新建一个空目录，`npm i mineflayer`，把 `bot/bridge-bot.mjs` 拷进去，设环境变量后 `node bridge-bot.mjs`。
-5. **起服务端**，进游戏说话。
+2. **准备 bot 的运行目录**：随便找一处空目录，`npm i mineflayer`，把 `bot/bridge-bot.mjs` 和 `bot/setup.mjs` 拷进去。
+3. **跑 `node setup.mjs`**：它会建好 `~/.dsh-qqbot/workspace/mc/`、补上两张空文件、问你要连哪个服务器、听公屏还是私信、回答投到哪个会话，然后写出 `bot.config.json` 和 `target.json`。
+4. **跑 `node bridge-bot.mjs`**。
+5. **起服务端，进游戏说话**。
+
+第 3 步问答话投到哪个会话时，会话 id 在 DSH 网页地址栏里，是 `session-` 开头那一段。不填也能装能用，只是回答送不回来，日志里会留一条 warn。
 
 改过 `index.js` 之后要重新装一次才会加载新代码，跟本地目录安装一样。
 
-### target.json.example
+### 手工配置（不用 setup.mjs 时）
 
 ```json
+// ~/.dsh-qqbot/workspace/mc/target.json
 { "sessionId": "session-替换成你自己的" }
 ```
 
