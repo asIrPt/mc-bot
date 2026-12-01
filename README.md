@@ -28,9 +28,31 @@
 
 每次投递前都重读 `target.json`，换会话改这一个文件就行。
 
+## 两种模式
+
+| 模式 | 听什么 | 怎么回 |
+| --- | --- | --- |
+| `chat`（默认） | 公屏 | 插件写「说 xxx」，bot 念到公屏 |
+| `whisper` | 私信 | 插件写「私聊 名字 xxx」，bot 私发给那个人 |
+
+公开服建议用 `whisper`：公屏上所有人都看得见，一个 bot 每句都答很容易被人注意到。私信模式要那个服允许 `/msg`——不少服对新号有等级或时长门槛。
+
 ## 对端要做什么
 
-插件只管 DSH 这一侧。mineflayer 那边要配合两件事，加起来三十行：
+`bot/bridge-bot.mjs` 是一份能直接跑的最小实现，拷出去改环境变量就行：
+
+```powershell
+$env:MC_HOST='127.0.0.1'
+$env:MC_NAME='BridgeBot'
+$env:MC_LISTEN='both'
+node bridge-bot.mjs
+```
+
+它只做三件事：把听到的聊天/私信写进 `xym_chat.log`；读 `xym_inbox.txt`；把「说」念到公屏、「私聊」发给指定的人。
+
+正版服换成 `MC_AUTH=microsoft`、`MC_PASSWORD=<邮箱>`，第一次会打印设备码，去浏览器里登一次，令牌缓存在 `profiles/`，之后免登录。
+
+如果你已经有自己的 bot，只需要照抄下面这两段：
 
 ```js
 import fs from 'node:fs'

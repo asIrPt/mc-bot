@@ -38,6 +38,8 @@ export function apply(ctx, config = {}) {
     : ['asIrPt']
   const fallbackSessionId = config.targetSessionId || ''
   const pollMs = Math.max(300, Number(config.pollMs) || 1500)
+  // chat：回答念到公屏（「说 xxx」）；whisper：回给对方（「私聊 名字 xxx」）
+  const mode = config.mode === 'whisper' ? 'whisper' : 'chat'
 
   let offset = 0
   let carry = ''
@@ -45,6 +47,7 @@ export function apply(ctx, config = {}) {
   // 游戏里问的那句话，等着这一轮的回答回灌到聊天框
   let pendingReply = false
   let pendingAt = 0
+  let lastSender = ''
   const REPLY_TTL_MS = 5 * 60 * 1000
 
   // target.json 优先，方便换会话后随时改；读不到再退回行配置
@@ -111,6 +114,7 @@ export function apply(ctx, config = {}) {
       if (!allowNames.includes(who)) continue
       if (!text) continue
       if (text.startsWith('<<') || text.startsWith('/') || text.startsWith('!')) continue
+      lastSender = who
       inject(`[MC 聊天] ${who}: ${text}`)
     }
   }
@@ -144,9 +148,10 @@ export function apply(ctx, config = {}) {
       .trim()
     if (!flat) return
     const spoken = flat.length > 220 ? `${flat.slice(0, 219)}…` : flat
+    const line = mode === 'whisper' && lastSender ? `私聊 ${lastSender} ${spoken}` : `说 ${spoken}`
     try {
-      fs.appendFileSync(inboxFile, `说 ${spoken}\n`, 'utf8')
-      logger.info(`[mc-chat] ← 说 ${spoken.slice(0, 160)}`)
+      fs.appendFileSync(inboxFile, `${line}\n`, 'utf8')
+      logger.info(`[mc-chat] ← ${line.slice(0, 160)}`)
     } catch (err) {
       logger.warn(`[mc-chat] 回灌失败：${err instanceof Error ? err.message : String(err)}`)
     }

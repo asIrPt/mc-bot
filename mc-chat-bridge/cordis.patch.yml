@@ -1,7 +1,0 @@
-- insert:
-    - id: mc-chat-bridge
-      name: '@local/mc-chat-bridge'
-      config:
-        allowNames:
-          - asIrPt
-        pollMs: 1500
