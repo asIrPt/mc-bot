@@ -2,52 +2,109 @@
 
 把 Minecraft 里的聊天和 DSH 会话接起来，双向。
 
-- **进**：`mine.js` 把场上说的话追加到 `xym_chat.log`，插件增量读，转成会话消息。
-- **出**：会话答完这一轮，插件把它写成 `说 xxx` 丢进 `xym_inbox.txt`，由 `mine.js` 说进聊天框。
+- **进**：游戏里的 bot 把你说的每句话写进 `xym_chat.log`，插件增量读，转成会话消息。
+- **出**：会话答完这一轮，插件写「说 xxx」/「私聊 名字 xxx」进 `xym_inbox.txt`，bot 念进聊天框或私发出去。
 
-## 装
+---
 
-```yaml
-# cordis.patch.yml
-- insert:
-    - id: mc-chat-bridge
-      name: '@local/mc-chat-bridge'
-      config:
-        allowNames: [asIrPt]
-        pollMs: 1500
+## 装之前，你需要有
+
+1. **DSH**（桌面版或 CLI 版都行）。
+2. **Node.js 18+**（跑 bot 用）。
+3. **一个能进服的 MC 账号**：离线服随便起个名字；正版服要有微软账号（见下面「正版服」）。
+
+---
+
+## 五步装完
+
+### 第 1 步：装插件
+
+Plugin Manager →「添加插件」→ 填：
+
+```
+github:asIrPt/mc-bot#main
 ```
 
-用 Plugin Manager 的「添加插件」指向这个目录即可。改完 `index.js` 要重新装一次才会加载新代码。
+装完列表里会出现 **MC 聊天桥**。这一步只是让 DSH 认得这个插件，它此时还不会动——因为还没有日志文件可读。
 
-## 目标会话
+### 第 2 步：准备 bot 的运行目录
 
-投递目标按这个顺序取：
+随便找一个空文件夹，在那里：
 
-1. `~/.dsh-qqbot/workspace/mc/target.json`：`{ "sessionId": "session-..." }`
-2. 配置里的 `targetSessionId`
+```powershell
+npm i mineflayer
+```
 
-每次投递前都重读 `target.json`，换会话改这一个文件就行。
+然后把仓库里的两个文件拷进去：
 
-## 装一遍的完整清单
+- `bot/bridge-bot.mjs`
+- `bot/setup.mjs`
 
-1. **装插件**：Plugin Manager → 添加插件 → `github:asIrPt/mc-bot#main`。
-2. **准备 bot 的运行目录**：随便找一处空目录，`npm i mineflayer`，把 `bot/bridge-bot.mjs` 和 `bot/setup.mjs` 拷进去。
-3. **跑 `node setup.mjs`**：它会建好 `~/.dsh-qqbot/workspace/mc/`、补上两张空文件、问你要连哪个服务器、听公屏还是私信、回答投到哪个会话，然后写出 `bot.config.json` 和 `target.json`。
-4. **跑 `node bridge-bot.mjs`**。
-5. **起服务端，进游戏说话**。
+### 第 3 步：跑 `node setup.mjs` 回答几个问题
 
-第 3 步问答话投到哪个会话时，会话 id 在 DSH 网页地址栏里，是 `session-` 开头那一段。不填也能装能用，只是回答送不回来，日志里会留一条 warn。
+它会建好 `~/.dsh-qqbot/workspace/mc/`（Windows 是 `%USERPROFILE%\.dsh-qqbot\workspace\mc\`），补上两张空文件，然后问你：
 
-改过 `index.js` 之后要重新装一次才会加载新代码，跟本地目录安装一样。
+| 问题 | 怎么答 |
+| --- | --- |
+| 服务器地址 | 填 IP 或域名，本地服就回车（默认 `127.0.0.1`） |
+| 端口 | 默认 25565，回车 |
+| 进游戏用的名字 | 离线服随便起；正版服填你账号的邮箱 |
+| 登录方式 | 离线服填 `offline`；正版服填 `microsoft` |
+| 听哪种 | `chat` / `whisper` / `both`，公开服建议 `whisper` |
+| 会话 id | 见下一节，**这一步不填也能装，但回答送不回来** |
 
-### 手工配置（不用 setup.mjs 时）
+### 第 4 步：会话 id 在哪找
+
+两个办法，任选：
+
+**办法一：看文件夹名。** 打开
+
+```
+%USERPROFILE%\.dsh\sessions\
+```
+
+里面按工作区分组，每组下面有一堆 `session-<一串 uuid>` 的文件夹。**文件夹名就是会话 id**。挑你正在用的那个（最新的），整段复制，例如 `session-2d7000b1-bb63-4efb-a1f0-168839a2de4f`。
+
+**办法二：看地址栏。** DSH 网页版地址里带 `session-` 开头的那一段。
+
+拿到之后：
+
+- 用 `setup.mjs` 时直接填；
+- 或者手写 `%USERPROFILE%\.dsh-qqbot\workspace\mc\target.json`：
 
 ```json
-// ~/.dsh-qqbot/workspace/mc/target.json
-{ "sessionId": "session-替换成你自己的" }
+{ "sessionId": "session-你的那串" }
 ```
 
-目标会话按这个顺序取：`target.json` → 配置里的 `targetSessionId`。每次投递前都重读，所以换会话只要改这个文件。
+这个文件**每次投递前都会重读**，所以换会话只要改它，不用重装插件、不用重启 DSH。
+
+### 第 5 步：起服务端，进游戏
+
+```powershell
+node bridge-bot.mjs
+```
+
+看到 `进去了：<名字> @ ip:port（听 both）` 就通了。然后在游戏聊天框里打一句话——它应该会作为一条新消息出现在你的 DSH 会话里，长得像：
+
+```
+[MC 聊天] 你的名字: 你说的话
+```
+
+---
+
+## 正版服怎么登
+
+`setup.mjs` 里登录方式选 `microsoft`、用户名填**账号邮箱**，第一次跑 `node bridge-bot.mjs` 时会在控制台打印一个设备码和链接：
+
+1. 用手机或浏览器打开那个链接；
+2. 输入设备码；
+3. 用你的微软账号登录、授权。
+
+令牌会缓存在 `%USERPROFILE%\.dsh-qqbot\workspace\mc\profiles\` 下，第二次起不用再登。
+
+注意：**正版服还要过它自己的门槛** —— 白名单、验证码、新号 `/msg` 的等级或时长限制，这些插件管不了，得你在服务器那边先解决。
+
+---
 
 ## 两种模式
 
@@ -56,76 +113,53 @@
 | `chat`（默认） | 公屏 | 插件写「说 xxx」，bot 念到公屏 |
 | `whisper` | 私信 | 插件写「私聊 名字 xxx」，bot 私发给那个人 |
 
-公开服建议用 `whisper`：公屏上所有人都看得见，一个 bot 每句都答很容易被人注意到。私信模式要那个服允许 `/msg`——不少服对新号有等级或时长门槛。
+公开服建议 `whisper`：公屏所有人都看得见，一个 bot 每句都答很容易被注意到。
 
-## 对端要做什么
+---
 
-`bot/bridge-bot.mjs` 是一份能直接跑的最小实现，拷出去改环境变量就行：
+## 常见报错对照
 
-```powershell
-$env:MC_HOST='127.0.0.1'
-$env:MC_NAME='BridgeBot'
-$env:MC_LISTEN='both'
-node bridge-bot.mjs
-```
+| 现象 | 原因 | 怎么修 |
+| --- | --- | --- |
+| 插件装不上，提示 `ERR_PNPM_GIT_RESOLVE_FAILED` | 这台机器没装 git | 装 Git for Windows，或改用本地目录安装 |
+| 装上了但会话里收不到任何东西 | 没填会话 id，或填的不是当前在用的那个 | 看插件的 warn 日志；重写 `target.json` |
+| 收不到东西，日志也是空的 | bot 没上线 / 服务端没开 | 先看 `bridge-bot.mjs` 的输出 |
+| 有 `[MC 聊天]` 消息，但游戏里没人说话 | bot 没被重启，用的是旧版 `mine.js` | 重启 bot 进程 |
+| 游戏里看到 `说 xxx` 但没念出来 | bot 不认识 `说` 命令，或版本太旧 | 用仓库里的 `bot/bridge-bot.mjs` |
+| `Failed to verify username` | 离线服用了非 ASCII 名字，或正版服没登录 | 换 ASCII 名字，或走设备码登录 |
+| 正版服登录后立刻被踢 | 服务器有正版验证以外的门槛 | 白名单、验证码、等级限制，得在服里解决 |
 
-它只做三件事：把听到的聊天/私信写进 `xym_chat.log`；读 `xym_inbox.txt`；把「说」念到公屏、「私聊」发给指定的人。
+---
 
-正版服换成 `MC_AUTH=microsoft`、`MC_PASSWORD=<邮箱>`，第一次会打印设备码，去浏览器里登一次，令牌缓存在 `profiles/`，之后免登录。
+## 配置项
 
-如果你已经有自己的 bot，只需要照抄下面这两段：
-
-```js
-import fs from 'node:fs'
-import path from 'node:path'
-
-const HOME = path.dirname(new URL(import.meta.url).pathname.slice(1))
-const CHATLOG = path.join(HOME, 'xym_chat.log')
-const INBOX = path.join(HOME, 'xym_inbox.txt')
-
-// 1) 场上听到的话，一行一条写进日志（自己说的不写，免得回声）
-bot.on('chat', (username, message) => {
-  if (username === bot.username) return
-  fs.appendFileSync(CHATLOG, `${username}: ${message}\n`, 'utf8')
-})
-
-// 2) 收件箱里出现「说 xxx」就念进聊天框
-let offset = 0
-setInterval(() => {
-  let size
-  try { size = fs.statSync(INBOX).size } catch { return }
-  if (size <= offset) return
-  const fd = fs.openSync(INBOX, 'r')
-  const buf = Buffer.alloc(size - offset)
-  try { fs.readSync(fd, buf, 0, buf.length, offset) } finally { fs.closeSync(fd) }
-  offset = size
-  for (const raw of buf.toString('utf8').split('\n')) {
-    const m = /^说\s*(.+)$/.exec(raw.trim())
-    if (!m) continue
-    const text = m[1].replace(/\s+/g, ' ')
-    for (let i = 0; i < text.length; i += 200) bot.chat(text.slice(i, i + 200))
-  }
-}, 700)
-```
-
-两个文件路径都在 `~/.dsh-qqbot/workspace/mc/` 下，和插件的默认配置对得上。
-
-## 配置
+插件配置在 `cordis.patch.yml` 的 `config` 里（Host-only 插件没有图形设置页）：
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
+| `mode` | `chat` | `chat` 回公屏，`whisper` 回给最后说话的人 |
+| `allowNames` | `["asIrPt"]` | 只转这些玩家说的话 |
+| `pollMs` | `1500` | 轮询间隔，最小 300 |
 | `logFile` | `~/.dsh-qqbot/workspace/mc/xym_chat.log` | 要盯的聊天日志 |
 | `inboxFile` | `~/.dsh-qqbot/workspace/mc/xym_inbox.txt` | 回灌命令写到这里 |
 | `targetSessionId` | 空 | 兜底会话 id，`target.json` 优先 |
-| `allowNames` | `["asIrPt"]` | 只转这些玩家说的话 |
-| `pollMs` | `1500` | 轮询间隔，最小 300 |
 
-## 已知限制
+改完 `index.js` 或配置后，**要重新装一次插件**才会加载新代码（跟本地目录安装一样）。
 
-- 出站只在「游戏里问过一句、五分钟内」触发一次，避免 QQ 这边聊天时往游戏里刷屏。
-- 出站会去掉 markdown 记号并截到 220 字，因为聊天框装不下。
-- 服务端关着、机器人没上线时，什么都收不到。
-- 不直接 `import '@deepseek-ai/dsh-llm'`：本地目录安装的 bundle 解析不到 dsh 安装里的包，所以消息对象在插件里自己拼。
+---
+
+## 限制
+
+- 两边都靠文件，服务端关着、bot 没上线时什么都收不到。
+- 出站只在「游戏里刚问过一句、五分钟内」触发一次，避免在别处聊天时往游戏里刷屏；写进聊天框前会去掉 markdown 记号并截到 220 字。
+- 会话不在了就丢消息，不补发。
+- 插件启用前的旧日志会被跳过，不倒灌。
+
+---
+
+## 自己写 bot 的话
+
+插件只管 DSH 这一侧。对端要做的就两件事：**把听到的写进日志**、**把收件箱里的念出来**——`bot/bridge-bot.mjs` 是现成的实现，一百来行，看着改就行。
 
 ## 许可证
 
