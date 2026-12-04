@@ -2,12 +2,94 @@
 import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
 
 // 不静态 import 任何 @deepseek-ai/* 包。
 // 静态 import 一旦解析失败，整个模块加载就废掉，插件会"装着但不动"——
 // 今天中午就栽在这上面（表格里显示已启用，消息一条都没进来）。
 
 
+// ───────────────── 把 bot 准备好（1.0 的目标：装完插件就不用碰命令行）─────────────────
+async function ensureBotFiles() {
+  try { fs.mkdirSync(BOT_DIR, { recursive: true }) } catch { /* 建不了就下面报 */ }
+  const missing = BOT_FILES.filter((f) => !fs.existsSync(path.join(BOT_DIR, f)))
+  if (!missing.length) return
+  trace(`ensure: 缺 ${missing.join(', ')}`)
+
+  for (const f of missing) {
+    const text = await fetchBotFile(f)
+    fs.writeFileSync(path.join(BOT_DIR, f), text, 'utf8')
+    trace(`ensure: 拿到 ${f}（${text.length} 字节）`)
+  }
+}
+
+/** 三个源依次试：直连 raw、gh-proxy、GitHub API。国内直连多半第一个就挂 */
+async function fetchBotFile(name) {
+  const sources = [
+    `${RAW_BASE}${name}`,
+    `https://gh-proxy.com/${RAW_BASE}${name}`,
+    `https://api.github.com/repos/asIrPt/mc-bot/contents/bot/${name}?ref=main`,
+  ]
+  let lastErr = '没有可用的源'
+  for (const url of sources) {
+    try {
+      const headers = url.includes('api.github.com')
+        ? { Accept: 'application/vnd.github.raw', 'User-Agent': 'dsh-mc-chat-bridge' }
+        : { 'User-Agent': 'dsh-mc-chat-bridge' }
+      // 20 秒没回就换下一个源，别让插件卡在这儿
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) })
+      if (!res.ok) { lastErr = `${res.status} ${url}`; continue }
+      const text = await res.text()
+      if (text && text.length > 100) {
+        trace(`ensure: 源 ${url.slice(0, 48)}… 成功`)
+        return text
+      }
+      lastErr = `内容太短 ${url}`
+    } catch (err) {
+      lastErr = `${err.message} ${url}`
+    }
+  }
+  throw new Error(`下载 ${name} 失败：${lastErr}`)
+}
+/** 依赖没装就试着装一次；装不了只记日志，不拦插件 */
+function ensureDeps() {
+  const marker = path.join(BOT_DIR, 'node_modules', 'mineflayer')
+  if (fs.existsSync(marker)) return
+  trace('deps: 缺 mineflayer，尝试安装')
+
+  const managers = ['npm', 'pnpm', 'yarn']
+  const tryOne = (i) => {
+    if (i >= managers.length) {
+      trace('deps: npm/pnpm/yarn 都起不来。请在那个目录手动装一次：npm i mineflayer mineflayer-pathfinder')
+      return
+    }
+    const pm = managers[i]
+    const args = pm === 'yarn'
+      ? ['add', 'mineflayer', 'mineflayer-pathfinder']
+      : ['install', '--prefix', BOT_DIR, 'mineflayer', 'mineflayer-pathfinder']
+    const child = spawn(pm, args, { cwd: pm === 'yarn' ? BOT_DIR : undefined, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    let tail = ''
+    child.stdout.on('data', (d) => { tail = (tail + d).slice(-300) })
+    child.stderr.on('data', (d) => { tail = (tail + d).slice(-300) })
+    child.on('error', () => tryOne(i + 1))
+    child.on('exit', (code) => {
+      if (code === 0) trace(`deps: ${pm} 装好了`)
+      else { trace(`deps: ${pm} 退出 ${code}`); tryOne(i + 1) }
+    })
+  }
+  tryOne(0)
+}
+
+/** 自动起 bot：只在配置里开了才做 */
+function maybeStartBot(cfg) {
+  if (cfg.autoStart !== true) return
+  const entry = path.join(BOT_DIR, 'bridge-bot.mjs')
+  if (!fs.existsSync(entry)) { trace('start: bot 文件还没有，先跳过'); return }
+  if (!fs.existsSync(path.join(BOT_DIR, 'node_modules', 'mineflayer'))) { trace('start: 依赖还没装好，先跳过'); return }
+  const child = spawn(process.execPath, [entry], { cwd: BOT_DIR, stdio: 'ignore', windowsHide: true })
+  trace(`start: bot 已起，pid=${child.pid}`)
+  child.on('exit', (code) => trace(`start: bot 退出 ${code}`))
+}
 // 等价于 @deepseek-ai/dsh-llm 的 createUserMessage：带稳定 id 的 user 消息，深冻结后发布。
 // 不直接 import 那个包——本地目录安装的 bundle 解析不到 dsh 安装里的包。
 function deepFreeze(value) {
@@ -42,6 +124,9 @@ function trace(msg) {
 const DEFAULT_LOG = path.join(MC_DIR, 'xym_chat.log')
 const DEFAULT_INBOX = path.join(MC_DIR, 'xym_inbox.txt')
 const TARGET_FILE = path.join(MC_DIR, 'target.json')
+const BOT_DIR = path.join(MC_DIR, 'bot')
+const BOT_FILES = ['bridge-bot.mjs', 'setup.mjs']
+const RAW_BASE = 'https://raw.githubusercontent.com/asIrPt/mc-bot/main/bot/'
 
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
@@ -63,6 +148,11 @@ export function apply(ctx, config = {}) {
   const pollMs = Math.max(300, Number(cfg.pollMs) || 1500)
   // chat：回答念到公屏（「说 xxx」）；whisper：回给对方（「私聊 名字 xxx」）
   const mode = cfg.mode === 'whisper' ? 'whisper' : 'chat'
+  // 装完插件就把 bot 准备好：缺文件就下载，缺依赖就装，配置里开了就起
+  ensureBotFiles()
+    .then(() => ensureDeps())
+    .then(() => maybeStartBot(cfg))
+    .catch((err) => trace(`ensure: 失败 ${err.message}`))
 
   let offset = 0
   let carry = ''
