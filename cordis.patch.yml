@@ -3,5 +3,5 @@
       name: '@local/mc-chat-bridge'
       config:
         allowNames:
-          - asIrPt
+          - YourPlayerName
         pollMs: 1500
