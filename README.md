@@ -122,6 +122,7 @@ node bridge-bot.mjs
 | 现象 | 原因 | 怎么修 |
 | --- | --- | --- |
 | 插件装不上，提示 `ERR_PNPM_GIT_RESOLVE_FAILED` | 这台机器没装 git | 装 Git for Windows，或改用本地目录安装 |
+| 装上了、插件显示已启用，但消息一条都不进来 | `target.json` 带 UTF-8 BOM，`JSON.parse` 直接失败，插件以为没有会话 id | 用不带 BOM 的方式重写；0.2.1 起插件自己会剥掉 BOM |
 | 装上了但会话里收不到任何东西 | 没填会话 id，或填的不是当前在用的那个 | 看插件的 warn 日志；重写 `target.json` |
 | 收不到东西，日志也是空的 | bot 没上线 / 服务端没开 | 先看 `bridge-bot.mjs` 的输出 |
 | 有 `[MC 聊天]` 消息，但游戏里没人说话 | bot 没被重启，用的是旧版 `mine.js` | 重启 bot 进程 |
