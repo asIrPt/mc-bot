@@ -63,7 +63,7 @@ npm i mineflayer
 %USERPROFILE%\.dsh\sessions\
 ```
 
-里面按工作区分组，每组下面有一堆 `session-<一串 uuid>` 的文件夹。**文件夹名就是会话 id**。挑你正在用的那个（最新的），整段复制，例如 `session-2d7000b1-bb63-4efb-a1f0-168839a2de4f`。
+里面按工作区分组，每组下面有一堆 `session-<一串 uuid>` 的文件夹。**文件夹名就是会话 id**。挑你正在用的那个（最新的），整段复制，例如 `session-1a2b3c4d-5e6f-7890-abcd-ef1234567890`。
 
 **办法二：看地址栏。** DSH 网页版地址里带 `session-` 开头的那一段。
 
