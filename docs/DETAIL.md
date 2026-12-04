@@ -2,6 +2,35 @@
 
 把 Minecraft 里的聊天和 DSH 会话接起来，双向。
 
+- **进**：游戏里的 bot 把你说的每句话写进 `xym_chat.log`，插件增量读，转成会话消息。
+- **出**：会话答完这一轮，插件写「说 xxx」/「私聊 名字 xxx」进 `xym_inbox.txt`，bot 念进聊天框或私发出去。
+
+## 装完之后照着做（三步）
+
+**第一步：装插件。**
+Plugin Manager → 添加插件 → 填 `github:asIrPt/mc-bot#v1.0.1`。装完它会自己把 bot 下到 `~/.dsh-qqbot/workspace/mc/bot/`，并装好依赖。这一步不用你做任何事，等日志里出现「deps: 装好了」就行。
+
+**第二步：跑向导。**
+打开终端，进那个目录：
+
+```
+cd %USERPROFILE%\.dsh-qqbot\workspace\mc\bot
+node setup.mjs
+```
+
+它会依次问你：服务器地址、端口、进游戏的名字、登录方式、听公屏还是私信、**你自己的游戏 ID**、**这次会话的 id**。答完，三份配置全写好了（`bot.config.json`、`bridge.config.json`、`target.json`）。
+
+会话 id 在 `%USERPROFILE%\.dsh\sessions\` 下面，那些 `session-` 开头的文件夹名就是。
+
+**第三步：起 bot。**
+
+```
+node bridge-bot.mjs
+```
+
+看到 `[mc] 进去了：<名字> @ <地址>` 就通了。然后在游戏里说句话，它应该会出现在你的 DSH 会话里，长这样：`[MC 聊天] 你的名字: 你说的话`。
+
+---
 ## 怎么走
 
 1. mineflayer 那个 bot（`bot/bridge-bot.mjs`）把场上听到的话追加到 `~/.dsh-qqbot/workspace/mc/xym_chat.log`，一行一条，格式 `名字: 内容`。
