@@ -1,7 +1,12 @@
-import fs from 'node:fs'
+﻿import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+
+// 不静态 import 任何 @deepseek-ai/* 包。
+// 静态 import 一旦解析失败，整个模块加载就废掉，插件会"装着但不动"——
+// 今天中午就栽在这上面（表格里显示已启用，消息一条都没进来）。
+
 
 // 等价于 @deepseek-ai/dsh-llm 的 createUserMessage：带稳定 id 的 user 消息，深冻结后发布。
 // 不直接 import 那个包——本地目录安装的 bundle 解析不到 dsh 安装里的包。
@@ -25,6 +30,15 @@ export const name = 'mc-chat-bridge'
 export const inject = ['agents']
 
 const MC_DIR = path.join(os.homedir(), '.dsh-qqbot', 'workspace', 'mc')
+
+// 自带的日志：DSH 的日志文件我这边看不到，只好自己落一份，
+// 出问题时能直接看出"它到底有没有在跑"。
+const BRIDGE_LOG = path.join(MC_DIR, 'bridge.log')
+function trace(msg) {
+  try {
+    fs.appendFileSync(BRIDGE_LOG, `${new Date().toISOString()} ${msg}\n`, 'utf8')
+  } catch { /* 写不了就算了 */ }
+}
 const DEFAULT_LOG = path.join(MC_DIR, 'xym_chat.log')
 const DEFAULT_INBOX = path.join(MC_DIR, 'xym_inbox.txt')
 const TARGET_FILE = path.join(MC_DIR, 'target.json')
@@ -53,7 +67,9 @@ export function apply(ctx, config = {}) {
   // target.json 优先，方便换会话后随时改；读不到再退回行配置
   function targetSessionId() {
     try {
-      const raw = JSON.parse(fs.readFileSync(TARGET_FILE, 'utf8'))
+      // 去掉 BOM：PowerShell 写出来的文件常带 U+FEFF，JSON.parse 会被它噎住
+      const text = fs.readFileSync(TARGET_FILE, 'utf8').replace(/^\uFEFF/, '').trim()
+      const raw = JSON.parse(text)
       if (raw && typeof raw.sessionId === 'string' && raw.sessionId) return raw.sessionId
     } catch { /* 没有就退回配置 */ }
     return fallbackSessionId
@@ -62,12 +78,13 @@ export function apply(ctx, config = {}) {
   function inject(text) {
     const sessionId = targetSessionId()
     if (!sessionId) {
-      logger.warn('[mc-chat] 没有目标会话 id（target.json 和 config 都空）')
+      logger.warn('[mc-chat] 没有目标会话 id（target.json 和 config 都空）'); trace('miss: 没有会话 id')
       return
     }
     const agent = ctx.agents.get(sessionId)
     if (!agent) {
       logger.warn(`[mc-chat] 会话不在进程里，丢弃：${sessionId}`)
+      trace(`miss: 会话不在进程里 ${sessionId}`)
       return
     }
     try {
@@ -78,6 +95,7 @@ export function apply(ctx, config = {}) {
       pendingReply = true
       pendingAt = Date.now()
       logger.info(`[mc-chat] → ${text.slice(0, 160)}`)
+      trace(`in : ${text.slice(0, 120)}`)
     } catch (err) {
       logger.warn(`[mc-chat] 投递失败：${err instanceof Error ? err.message : String(err)}`)
     }
@@ -172,7 +190,12 @@ export function apply(ctx, config = {}) {
     }
   })
 
+  let lastBeat = 0
   const timer = setInterval(() => {
+    if (Date.now() - lastBeat > 60000) {
+      lastBeat = Date.now()
+      trace(`beat: offset=${offset} pending=${pendingReply}`)
+    }
     try {
       if (pendingReply && Date.now() - pendingAt > REPLY_TTL_MS) pendingReply = false
       tick()
@@ -183,4 +206,7 @@ export function apply(ctx, config = {}) {
 
   ctx.effect(() => () => clearInterval(timer))
   logger.info(`[mc-chat] 盯 ${logFile}（会话 ${fallbackSessionId || 'target.json'}）`)
+  trace(`boot: 开始盯 ${logFile}`)
 }
+
+
