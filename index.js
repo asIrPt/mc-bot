@@ -52,30 +52,86 @@ async function fetchBotFile(name) {
   throw new Error(`下载 ${name} 失败：${lastErr}`)
 }
 /** 依赖没装就试着装一次；装不了只记日志，不拦插件 */
+/** DSH 自带的 node 和 pnpm：有它们就不用用户装任何东西 */
+function bundledTools() {
+  const base = path.join(os.homedir(), '.dsh', 'dsh-runtimes')
+  let dirs = []
+  try { dirs = fs.readdirSync(base) } catch { return null }
+  for (const d of dirs) {
+    const pnpm = path.join(base, d, 'dependencies', 'pnpm', 'bin', 'pnpm.cjs')
+    const node = path.join(base, d, 'dependencies', 'node', 'bin', 'node.exe')
+    if (fs.existsSync(pnpm) && fs.existsSync(node)) return { pnpm, node }
+  }
+  return null
+}
+
+const BOT_PKG = {
+  name: 'mc-bridge-bot',
+  private: true,
+  type: 'module',
+  dependencies: { mineflayer: '^4.39.0', 'mineflayer-pathfinder': '^2.4.5' },
+}
+
 function ensureDeps() {
   const marker = path.join(BOT_DIR, 'node_modules', 'mineflayer')
   if (fs.existsSync(marker)) return
   trace('deps: 缺 mineflayer，尝试安装')
 
-  const managers = ['npm', 'pnpm', 'yarn']
-  const tryOne = (i) => {
-    if (i >= managers.length) {
-      trace('deps: npm/pnpm/yarn 都起不来。请在那个目录手动装一次：npm i mineflayer mineflayer-pathfinder')
-      return
-    }
-    const pm = managers[i]
-    const args = pm === 'yarn'
-      ? ['add', 'mineflayer', 'mineflayer-pathfinder']
-      : ['install', '--prefix', BOT_DIR, 'mineflayer', 'mineflayer-pathfinder']
-    const child = spawn(pm, args, { cwd: pm === 'yarn' ? BOT_DIR : undefined, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  // 先补一份 package.json —— 没有它 pnpm 会"装成功"但什么都不落地
+  const pkgPath = path.join(BOT_DIR, 'package.json')
+  if (!fs.existsSync(pkgPath)) {
+    fs.writeFileSync(pkgPath, JSON.stringify(BOT_PKG, null, 2) + '\n', 'utf8')
+    trace('deps: 写了 package.json')
+  }
+
+  const run = (nodeExe, pnpmCjs, extraArgs, onFail) => {
+    const child = spawn(nodeExe, [pnpmCjs, 'install', '--dir', BOT_DIR, ...extraArgs], {
+      windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, PATH: `${path.dirname(nodeExe)};${process.env.PATH || ''}` },
+    })
+    let settled = false
+    const fail = () => { if (!settled) { settled = true; onFail?.() } }
+    // 卡住也算失败：默认源在国内常常挂在这儿，超时就换镜像
+    const startedAt = Date.now()
+    const guard = setInterval(() => {
+      if (Date.now() - startedAt > 45000) {
+        clearInterval(guard)
+        trace('deps: 45 秒没动静，掐掉重试')
+        try { child.kill() } catch { /* 已经没了 */ }
+      }
+    }, 2000)
     let tail = ''
     child.stdout.on('data', (d) => { tail = (tail + d).slice(-300) })
     child.stderr.on('data', (d) => { tail = (tail + d).slice(-300) })
-    child.on('error', () => tryOne(i + 1))
+    child.on('error', (err) => { trace(`deps: 起不来（${err.message}）`); clearInterval(guard); fail() })
     child.on('exit', (code) => {
-      if (code === 0) trace(`deps: ${pm} 装好了`)
-      else { trace(`deps: ${pm} 退出 ${code}`); tryOne(i + 1) }
+      clearInterval(guard)
+      if (code === 0) { settled = true; trace('deps: 装好了') }
+      else { trace(`deps: 退出 ${code} ${tail}`); fail() }
     })
+  }
+
+  const bundled = bundledTools()
+  if (bundled) {
+    trace('deps: 用 DSH 自带的 pnpm')
+    run(bundled.node, bundled.pnpm, [], () => {
+      // 默认源不通就换镜像再来一次
+      trace('deps: 换 npmmirror 重试')
+      run(bundled.node, bundled.pnpm, ['--registry=https://registry.npmmirror.com'])
+    })
+    return
+  }
+
+  const managers = ['npm', 'pnpm', 'yarn']
+  const tryOne = (i) => {
+    if (i >= managers.length) {
+      trace('deps: 找不到可用的包管理器。请在那个目录手动装一次：npm i mineflayer mineflayer-pathfinder')
+      return
+    }
+    const pm = managers[i]
+    const child = spawn(pm, ['install'], { cwd: BOT_DIR, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    child.on('error', () => tryOne(i + 1))
+    child.on('exit', (code) => { if (code === 0) trace(`deps: ${pm} 装好了`); else tryOne(i + 1) })
   }
   tryOne(0)
 }
