@@ -40,6 +40,7 @@ async function main() {
   const auth = (await ask('登录方式 offline / microsoft', 'offline')).toLowerCase()
   const email = auth === 'microsoft' ? await ask('微软账号邮箱') : ''
   const listen = (await ask('听哪种 chat / whisper / both', 'both')).toLowerCase()
+  const owner = await ask('跟谁走（你的游戏 ID，留空就跟最近的人）')
 
   console.log('\n—— 再配回话往哪儿投 ——')
   console.log('会话 id 在 DSH 网页地址栏里，是 session- 开头那一段。')
@@ -49,6 +50,7 @@ async function main() {
     host, port, name, auth,
     ...(email ? { email } : {}),
     listen,
+    ...(owner ? { owner } : {}),
   }, null, 2) + '\n', 'utf8')
 
   if (sessionId) {
@@ -59,7 +61,7 @@ async function main() {
 
   console.log(`\n写好了：\n  ${CONFIG}\n  ${TARGET}`)
   console.log('\n下一步：')
-  console.log('  1. npm i mineflayer')
+  console.log('  1. npm i mineflayer mineflayer-pathfinder')
   console.log('  2. node bridge-bot.mjs')
   console.log('  3. 起服务端，进游戏说话')
   rl.close()
