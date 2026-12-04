@@ -45,15 +45,24 @@ const TARGET_FILE = path.join(MC_DIR, 'target.json')
 
 export function apply(ctx, config = {}) {
   const logger = ctx.logger ?? console
-  const logFile = config.logFile || DEFAULT_LOG
-  const inboxFile = config.inboxFile || DEFAULT_INBOX
-  const allowNames = Array.isArray(config.allowNames) && config.allowNames.length
-    ? config.allowNames
-    : ['asIrPt']
-  const fallbackSessionId = config.targetSessionId || ''
-  const pollMs = Math.max(300, Number(config.pollMs) || 1500)
+
+  // 本机覆盖：仓库里的配置是占位符，各人自己的名字写在这里，不进仓库
+  let localConfig = {}
+  try {
+    const text = fs.readFileSync(path.join(MC_DIR, 'bridge.config.json'), 'utf8').replace(/^\uFEFF/, '').trim()
+    localConfig = JSON.parse(text)
+  } catch { /* 没有这份文件就用仓库里的值 */ }
+  const cfg = { ...config, ...localConfig }
+
+  const logFile = cfg.logFile || DEFAULT_LOG
+  const inboxFile = cfg.inboxFile || DEFAULT_INBOX
+  const allowNames = Array.isArray(cfg.allowNames) && cfg.allowNames.length
+    ? cfg.allowNames
+    : ['YourPlayerName']
+  const fallbackSessionId = cfg.targetSessionId || ''
+  const pollMs = Math.max(300, Number(cfg.pollMs) || 1500)
   // chat：回答念到公屏（「说 xxx」）；whisper：回给对方（「私聊 名字 xxx」）
-  const mode = config.mode === 'whisper' ? 'whisper' : 'chat'
+  const mode = cfg.mode === 'whisper' ? 'whisper' : 'chat'
 
   let offset = 0
   let carry = ''
