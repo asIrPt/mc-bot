@@ -121,12 +121,31 @@ function startInbox() {
 function handle(line) {
   if (!line) return
   let m
-  // 「私聊 名字 内容」→ 悄悄话
+  // 说话
   if ((m = /^私聊\s+(\S+)\s+([\s\S]+)$/.exec(line))) return speak(m[2], m[1])
-  // 「说 内容」→ 公屏
   if ((m = /^说\s*([\s\S]+)$/.exec(line))) return speak(m[1])
+  // 走路
+  if (line === '停') {
+    try { bot.pathfinder.setGoal(null) } catch { /* 没在走 */ }
+    following = ''
+    return say('停了')
+  }
+  if ((m = /^跟\s*(\S+)$/.exec(line))) return follow(m[1])
+  if (line === '跟') return follow(OWNER || nearestPlayer())
+  if (line === '跟谁') return say(following ? `跟着 ${following}` : '现在没跟人')
+  if (line === '别跟') {
+    following = ''
+    try { bot.pathfinder.setGoal(null) } catch { /* 没在走 */ }
+    return say('不跟了')
+  }
+  if ((m = /^来\s*(\S*)$/.exec(line))) return comeTo(m[1] || OWNER || nearestPlayer())
+  // 看
+  if (line === '状态') return say(describeState())
+  if (line === '地图' || line === '看清') return say(terrainMap())
+  // 手
+  if (line === '捡') return pickUp()
+  if (line === '挖') return digFront()
 }
-
 function speak(text, to) {
   const clean = String(text).replace(/\s+/g, ' ').trim()
   if (!clean) return
@@ -203,4 +222,94 @@ if (FOLLOW) {
       bot.pathfinder.setGoal(new goals.GoalNear(spot.x, spot.y, spot.z, 0.8))
     }
   }, 900)
+}
+
+// ───────────────────── 会看、会走、会动手 ─────────────────────
+
+function say(text) {
+  speak(text)
+}
+
+function describeState() {
+  if (!bot.entity) return '还没进去'
+  const p = bot.entity.position.floored()
+  return JSON.stringify({
+    pos: [p.x, p.y, p.z],
+    health: bot.health,
+    food: bot.food,
+    mode: bot.game.gameMode,
+    players: Object.keys(bot.players).filter((n) => n !== bot.username),
+  })
+}
+
+/** 周围读成一张图：R 格内，一个字符一种东西 */
+function terrainMap() {
+  if (!bot.entity) return '还没进去'
+  const p = bot.entity.position.floored()
+  const R = 6
+  const SYM = [
+    [/water|ice/, '~'], [/lava/, '!'], [/log|wood/, 'I'], [/leaves/, '*'],
+    [/grass_block|dirt|podzol|mycelium/, '.'], [/sand|gravel|clay/, ':'],
+    [/chest|barrel/, 'C'], [/door|gate|trapdoor/, 'D'], [/torch|lantern/, 'i'],
+    [/stone|deepslate|cobble|ore|andesite|diorite|granite/, '#'], [/snow/, 'x'],
+    [/flower|tall_grass|fern/, '"'],
+  ]
+  const rows = []
+  for (let dz = -R; dz <= R; dz++) {
+    let row = ''
+    for (let dx = -R; dx <= R; dx++) {
+      if (dx === 0 && dz === 0) { row += '@'; continue }
+      let top = null
+      for (let dy = 4; dy >= -12; dy--) {
+        const b = bot.blockAt(p.offset(dx, dy, dz))
+        if (b && b.boundingBox !== 'empty') { top = b; break }
+      }
+      if (!top) { row += ' '; continue }
+      let ch = ' '
+      for (const [re, sym] of SYM) if (re.test(top.name)) { ch = sym; break }
+      row += ch === ' ' ? '#' : ch
+    }
+    rows.push(row)
+  }
+  return rows.join('\n')
+}
+
+/** 把附近掉落物捡了 */
+async function pickUp() {
+  if (!bot.entity) return
+  const items = Object.values(bot.entities).filter(
+    (e) => e && e.name === 'item' && e.position && bot.entity.position.distanceTo(e.position) < 8,
+  )
+  if (!items.length) return say('附近没东西捡')
+  say(`去捡 ${items.length} 个`)
+  for (const it of items) {
+    try {
+      await bot.pathfinder.goto(new goals.GoalNear(it.position.x, it.position.y, it.position.z, 0.6))
+    } catch { /* 捡不到就算了 */ }
+  }
+  say('捡完了')
+}
+
+/** 挖准星前面那一块 */
+async function digFront() {
+  if (!bot.entity) return
+  const block = bot.blockAtCursor(5)
+  if (!block || block.name === 'air') return say('前面没有方块')
+  try {
+    await bot.dig(block)
+    say(`挖了 ${block.name}`)
+  } catch (e) {
+    say('挖不动：' + e.message)
+  }
+}
+
+/** 走到某人那儿 */
+function comeTo(name) {
+  if (!name) return say('不知道去找谁')
+  const p = bot.players[name]
+  if (!p || !p.entity) return say(`没看见 ${name}`)
+  bot.pathfinder.setMovements(makeMovements())
+  const t = p.entity.position
+  bot.pathfinder.setGoal(new goals.GoalNear(t.x, t.y, t.z, 1.5))
+  say(`过去了：${name}`)
 }
