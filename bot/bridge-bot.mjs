@@ -11,6 +11,8 @@
 //   MC_PASSWORD  微软登录用：账号邮箱（第一次会打印设备码，去浏览器里登一次）
 //   MC_VERSION   协议版本，默认自动探测
 //   MC_LISTEN    听哪种：chat / whisper / both（默认 both）
+//   MC_OWNER     跟谁走，默认取 bot.config.json 里的 owner；都没有就跟最近的人
+//   MC_FOLLOW    0 关掉跟随（默认开）
 //
 // 装了插件之后，这里只需要做两件事：把听到的写进日志，把收件箱里的念出来。
 
@@ -18,6 +20,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import mineflayer from 'mineflayer'
+import { pathfinder, Movements, goals } from 'mineflayer-pathfinder'
 
 const MC_DIR = path.join(os.homedir(), '.dsh-qqbot', 'workspace', 'mc')
 const CHATLOG = path.join(MC_DIR, 'xym_chat.log')
@@ -41,6 +44,10 @@ const AUTH = process.env.MC_AUTH || cfg.auth || 'offline'
 const PASSWORD = process.env.MC_PASSWORD || cfg.email || ''
 const VERSION = process.env.MC_VERSION || false
 const LISTEN = process.env.MC_LISTEN || cfg.listen || 'both'
+const OWNER = process.env.MC_OWNER || cfg.owner || ''
+const FOLLOW = (process.env.MC_FOLLOW ?? cfg.follow ?? '1') !== '0'
+const SIDE = process.env.MC_SIDE || cfg.side || 'left'
+const SIDE_DIST = Number(process.env.MC_SIDE_DIST || cfg.sideDist || 2)
 
 const bot = mineflayer.createBot({
   host: HOST,
@@ -128,4 +135,72 @@ function speak(text, to) {
     if (to) bot.whisper(to, part)
     else bot.chat(part)
   }
+}
+
+// ───────────────────── 跟随 ─────────────────────
+// 默认跟主人（MC_OWNER / bot.config.json 的 owner）；主人不在就跟最近的人。
+bot.loadPlugin(pathfinder)
+
+let following = ''
+
+function nearestPlayer(except = '') {
+  if (!bot.entity) return ''
+  let best = ''
+  let bestDist = Infinity
+  for (const [name, p] of Object.entries(bot.players)) {
+    if (name === bot.username || !p.entity || name === except) continue
+    const d = bot.entity.position.distanceTo(p.entity.position)
+    if (d < bestDist) { bestDist = d; best = name }
+  }
+  return best
+}
+
+function makeMovements() {
+  const m = new Movements(bot)
+  m.canDig = false          // 别乱挖人家的地
+  m.allowParkour = true
+  m.allowSprinting = true
+  return m
+}
+
+/** 站到他那一边的侧后方：不挡路，也不贴脸 */
+function sideSpot(p) {
+  const e = p.entity
+  const yaw = e.yaw
+  const right = { x: Math.cos(yaw), z: -Math.sin(yaw) }
+  const fwd = { x: -Math.sin(yaw), z: -Math.cos(yaw) }
+  const s = SIDE === 'left' ? -1 : 1
+  return e.position.offset(right.x * SIDE_DIST * s - fwd.x * 2, 0, right.z * SIDE_DIST * s - fwd.z * 2)
+}
+
+function follow(name) {
+  if (!name) return false
+  const p = bot.players[name]
+  if (!p || !p.entity) return false
+  following = name
+  bot.pathfinder.setMovements(makeMovements())
+  const spot = sideSpot(p)
+  bot.pathfinder.setGoal(new goals.GoalNear(spot.x, spot.y, spot.z, 0.6))
+  console.log(`[follow] 跟着 ${name}`)
+  return true
+}
+
+if (FOLLOW) {
+  setInterval(() => {
+    if (!bot.entity) return
+    if (!following) {
+      if (!follow(OWNER)) { const n = nearestPlayer(); if (n) follow(n) }
+      return
+    }
+    let p = bot.players[following]
+    if (!p || !p.entity) {
+      // 跟的人不在了，换主人，再换最近的
+      if (!follow(OWNER)) { const n = nearestPlayer(following); if (n) follow(n) }
+      return
+    }
+    const spot = sideSpot(p)
+    if (bot.entity.position.distanceTo(spot) > 1.5) {
+      bot.pathfinder.setGoal(new goals.GoalNear(spot.x, spot.y, spot.z, 0.8))
+    }
+  }, 900)
 }
