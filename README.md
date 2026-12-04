@@ -117,6 +117,20 @@ node bridge-bot.mjs
 
 ---
 
+## 自己的名字写在哪儿
+
+仓库里的 `allowNames` 是占位符 `YourPlayerName`，各人的游戏 ID 不要改仓库文件，写在这一份里：
+
+`~/.dsh-qqbot/workspace/mc/bridge.config.json`
+
+```json
+{ "allowNames": ["你的游戏ID"] }
+```
+
+这份文件不放进仓库。插件启动时读它，里面的字段会盖掉 `cordis.patch.yml` 里的同名项；`mode`、`pollMs` 也可以写在这里。
+
+改完要重新装一次插件（或者重启 DSH）才生效。
+
 ## 常见报错对照
 
 | 现象 | 原因 | 怎么修 |
@@ -139,7 +153,7 @@ node bridge-bot.mjs
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `mode` | `chat` | `chat` 回公屏，`whisper` 回给最后说话的人 |
-| `allowNames` | `["asIrPt"]` | 只转这些玩家说的话 |
+| `allowNames` | `["YourPlayerName"]` | 只转这些玩家说的话；**改成你自己的游戏 ID** |
 | `pollMs` | `1500` | 轮询间隔，最小 300 |
 | `logFile` | `~/.dsh-qqbot/workspace/mc/xym_chat.log` | 要盯的聊天日志 |
 | `inboxFile` | `~/.dsh-qqbot/workspace/mc/xym_inbox.txt` | 回灌命令写到这里 |
