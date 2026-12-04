@@ -7,6 +7,15 @@
 
 ---
 
+## 三步装完（1.0 起）
+
+1. **装插件**：Plugin Manager →「添加插件」→ 填 `github:asIrPt/mc-bot#v1.0.0`。
+2. **装插件之后它会自己把 bot 拉下来**：第一次启动时下载 `bridge-bot.mjs` 和 `setup.mjs` 到 `~/.dsh-qqbot/workspace/mc/bot/`，并尝试装 `mineflayer`。国内直连不通时会自动走 `gh-proxy`。装依赖需要机器上有 `npm`、`pnpm` 或 `yarn`；一个都没有的话，日志里会留一句让你手动装。
+3. **填两样东西**：`mc/bridge.config.json` 写你的游戏 ID，`mc/target.json` 写会话 id，然后 `node setup.mjs` 起一次、`node bridge-bot.mjs`，或者把 `autoStart` 打开让插件自己起。
+
+想看细节，往下读。
+
+---
 ## 装之前，你需要有
 
 1. **DSH**（桌面版或 CLI 版都行）。
