@@ -16,6 +16,7 @@ import { stdin, stdout } from 'node:process'
 
 const MC_DIR = path.join(os.homedir(), '.dsh-qqbot', 'workspace', 'mc')
 const CONFIG = path.join(MC_DIR, 'bot.config.json')
+const BRIDGE = path.join(MC_DIR, 'bridge.config.json')
 const TARGET = path.join(MC_DIR, 'target.json')
 
 const rl = readline.createInterface({ input: stdin, output: stdout })
@@ -52,6 +53,13 @@ async function main() {
     listen,
     ...(owner ? { owner } : {}),
   }, null, 2) + '\n', 'utf8')
+
+  // 顺手把插件那一侧的配置也写了：只转主人说的话
+  if (owner) {
+    fs.writeFileSync(BRIDGE, JSON.stringify({ allowNames: [owner] }, null, 2) + '\n', 'utf8')
+  } else {
+    console.log('没填游戏 ID，插件那边不会转发任何人的话。之后补 bridge.config.json 里的 allowNames。')
+  }
 
   if (sessionId) {
     fs.writeFileSync(TARGET, JSON.stringify({ sessionId }, null, 2) + '\n', 'utf8')
