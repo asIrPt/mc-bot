@@ -32,7 +32,7 @@ github:asIrPt/mc-bot#main
 随便找一个空文件夹，在那里：
 
 ```powershell
-npm i mineflayer
+npm i mineflayer mineflayer-pathfinder
 ```
 
 然后把仓库里的两个文件拷进去：
@@ -105,6 +105,20 @@ node bridge-bot.mjs
 注意：**正版服还要过它自己的门槛** —— 白名单、验证码、新号 `/msg` 的等级或时长限制，这些插件管不了，得你在服务器那边先解决。
 
 ---
+
+## 跟随
+
+bot 默认跟着**主人**走：站到主人那一边的侧后方，离得远了才追。
+
+主人从哪来，按这个顺序取：
+
+1. `MC_OWNER` 环境变量
+2. `bot.config.json` 里的 `owner`
+3. 空的——那就跟场上最近的人
+
+`setup.mjs` 会问这一项。关掉跟随：环境变量 `MC_FOLLOW=0`。
+
+跟随只走路，不挖方块（`canDig = false`），不会把人家的地形拆了。
 
 ## 两种模式
 
